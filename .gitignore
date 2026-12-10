@@ -40,5 +40,13 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# local files
-old_versions
+# cache
+.cache/
+
+# Local agent files
+/.agents/
+/.claude/
+/.codex/
+/.cursor/skills/
+/.gemini/skills/
+/.github/skills/

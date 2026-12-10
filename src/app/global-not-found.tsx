@@ -1,20 +1,22 @@
-import { Metadata } from 'next';
+import '@/app/globals.css';
 
-import ErrorPage from '@/ui/errors/ErrorPage';
+import { Geist } from 'next/font/google';
 
-export const metadata: Metadata = {
-  title: '404 - Page Not Found',
-  description: 'The page you are looking for does not exist.',
-};
+import NotFoundContent from '@/components/not-found-content';
+import SiteFooter from '@/components/site-footer';
+import SiteHeader from '@/components/site-header';
+
+export { metadata } from '@/app/not-found';
+
+const geist = Geist({ subsets: ['latin'], variable: '--font-geist' });
 
 export default function GlobalNotFound() {
   return (
-    <html>
-      <body>
-        <ErrorPage
-          errorHeading="404 - Page Not Found"
-          errorDescription="This page does not exist."
-        />
+    <html lang="en" className={geist.variable}>
+      <body className="flex min-h-dvh flex-col">
+        <SiteHeader />
+        <NotFoundContent />
+        <SiteFooter />
       </body>
     </html>
   );

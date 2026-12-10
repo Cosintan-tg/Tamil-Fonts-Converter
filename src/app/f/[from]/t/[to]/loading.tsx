@@ -1,5 +1,5 @@
-import LoadingPage from '@/ui/loading/LoadingPage';
+import ConverterLoading from '@/features/converter/components/converter-loading';
 
 export default function Loading() {
-  return <LoadingPage />;
+  return <ConverterLoading />;
 }

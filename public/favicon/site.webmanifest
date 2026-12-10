@@ -1,4 +1,5 @@
 {
+  "$schema": "https://www.schemastore.org/web-manifest-combined.json",
   "name": "Tamil Fonts Converter",
   "short_name": "Tamil Fonts Converter",
   "start_url": "/",
