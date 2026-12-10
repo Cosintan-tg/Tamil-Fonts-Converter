@@ -1,4 +1,4 @@
-import { regExpList } from 'tamil-language-tools-and-assets';
+import { applyMapping, regExpList } from 'tamil-language-tools-and-assets';
 
 type Rule = [source: string, target: string];
 
@@ -7,7 +7,7 @@ function compileRules(font: string, reverse: boolean) {
   const mapping = Object.hasOwn(regExpList, key) ? regExpList[key] : undefined;
   if (!mapping) throw new Error(`Unknown font: ${font}`);
 
-  // Keep the app's literal, longest-match behavior in both directions.
+  // Prefer longer literal matches when candidates have equal coverage.
   const rules = new Map<string, Rule[]>();
   for (const [pattern, unicode] of mapping) {
     if (!(pattern instanceof RegExp)) continue;
@@ -31,18 +31,43 @@ function compileRules(font: string, reverse: boolean) {
 }
 
 function applyRules(text: string, font: string, reverse: boolean) {
+  if (font === 'Stmzh' || font === 'StmzhAnsi') {
+    return applyMapping(text, regExpList[reverse ? `Uni${font}` : font]);
+  }
+
   const rules = compileRules(font, reverse);
+  const input = reverse
+    ? text.replace(/[\u0b80-\u0bff]+/g, (tamil) => tamil.normalize('NFC'))
+    : text;
+  const unmapped = reverse ? undefined : new Uint32Array(input.length + 1);
+  if (unmapped) {
+    for (let index = input.length - 1; index >= 0; index--) {
+      let best = Infinity;
+      for (const [source] of rules.get(input[index]) ?? []) {
+        if (input.startsWith(source, index)) {
+          best = Math.min(best, unmapped[index + source.length]);
+        }
+        if (best === 0) break;
+      }
+      unmapped[index] = best === Infinity ? 1 + unmapped[index + 1] : best;
+    }
+  }
+
   let output = '';
   let index = 0;
-  while (index < text.length) {
+  while (index < input.length) {
     const match = rules
-      .get(text[index])
-      ?.find(([source]) => text.startsWith(source, index));
+      .get(input[index])
+      ?.find(
+        ([source]) =>
+          input.startsWith(source, index) &&
+          (!unmapped || unmapped[index + source.length] === unmapped[index])
+      );
     if (match) {
       output += match[1];
       index += match[0].length;
     } else {
-      output += text[index];
+      output += input[index];
       index++;
     }
   }

@@ -43,10 +43,5 @@ next-env.d.ts
 # cache
 .cache/
 
-# Local agent files
+# Shared project skills
 /.agents/
-/.claude/
-/.codex/
-/.cursor/skills/
-/.gemini/skills/
-/.github/skills/

@@ -15,6 +15,8 @@ export const fontFamilyMap = {
   Oldvikatan: 'Oldvikatan, sans-serif',
   Roman: 'Roman, sans-serif',
   Senthamizh: 'Senthamizh, sans-serif',
+  Stmzh: '"STMZH - 066", "STMZH - 170", sans-serif',
+  StmzhAnsi: '"STMZH - 066", "STMZH - 170", sans-serif',
   Tab: 'Tab, sans-serif',
   Tam: 'Tam, sans-serif',
   Thanthy: 'Thanthy, sans-serif',

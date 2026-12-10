@@ -18,11 +18,16 @@ GitHub Actions runs checks on push and pull request.
 
 ## Project skills
 
-The pinned skills are in `skills-lock.json`. Restore them locally for Codex and Claude Code with:
+Keep project skills only in the shared `.agents/skills/` directory. When a
+skill applies, read its `SKILL.md` before using it. Restore missing skill files
+from `skills-lock.json` with the unversioned Skills CLI, from the repository root.
 
 ```sh
-bunx --bun skills@1.10.1 install --frozen-lockfile --agent codex claude-code
+bunx --bun skills install --frozen-lockfile --agent universal
 ```
+
+If `skills-lock.json` was deleted, recover the committed copy with
+`git restore --source=HEAD -- skills-lock.json` before restoring the skills.
 
 Version the lockfile. Keep generated skill directories local.
 

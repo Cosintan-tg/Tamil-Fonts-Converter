@@ -41,11 +41,6 @@ const eslintConfig = defineConfig([
   prettier,
   globalIgnores([
     '.agents/**',
-    '.claude/**',
-    '.codex/**',
-    '.cursor/skills/**',
-    '.gemini/skills/**',
-    '.github/skills/**',
     '.cache/**',
     '.next/**',
     'out/**',
