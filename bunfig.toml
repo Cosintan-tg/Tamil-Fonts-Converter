@@ -1,0 +1,3 @@
+[install]
+minimumReleaseAge = 432000
+minimumReleaseAgeExcludes = ["@types/bun", "bun-types", "tamil-language-tools-and-assets"]

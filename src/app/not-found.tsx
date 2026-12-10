@@ -1,7 +1,6 @@
-import { Metadata } from 'next';
-import Link from 'next/link';
+import type { Metadata } from 'next';
 
-import ErrorPage from '@/ui/errors/ErrorPage';
+import NotFoundContent from '@/components/not-found-content';
 
 export const metadata: Metadata = {
   title: '404 - Page Not Found',
@@ -9,12 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function NotFound() {
-  return (
-    <ErrorPage
-      errorHeading="404 - Page Not Found"
-      errorDescription="This page does not exist."
-    >
-      <Link href="/">Return Home</Link>
-    </ErrorPage>
-  );
+  return <NotFoundContent />;
 }

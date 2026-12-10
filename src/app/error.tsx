@@ -1,19 +1,18 @@
 'use client';
-import ErrorPage from '@/ui/errors/ErrorPage';
 
-export default function Error({
-  error,
-  reset,
-}: {
-  error: Error & { digest?: string };
-  reset: () => void;
-}) {
-  return (
-    <ErrorPage
-      errorHeading="500 – Something went wrong"
-      errorDescription={error.message}
+import RouteError from '@/components/route-error';
+import { Button } from '@/components/ui/button';
+
+export default function PageError({ reset }: { reset: () => void }) {
+  const content = (
+    <RouteError
+      errorHeading="Something went wrong"
+      errorDescription="Reload this view to try again."
     >
-      <button onClick={() => reset()}>Try again</button>
-    </ErrorPage>
+      <Button type="button" onClick={reset}>
+        Try again
+      </Button>
+    </RouteError>
   );
+  return content;
 }

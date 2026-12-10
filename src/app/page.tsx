@@ -1,5 +1,5 @@
-import Home from '@/ui/home/Home';
+import EncodingDirectory from '@/features/converter/components/encoding-directory';
 
 export default function HomePage() {
-  return <Home />;
+  return <EncodingDirectory />;
 }
