@@ -11,27 +11,29 @@ import {
   ComboboxList,
 } from '@/components/ui/combobox';
 import { Field, FieldLabel } from '@/components/ui/field';
-import { availableFonts } from '@/features/converter/lib/font-families';
+import type { ConversionPair } from '@/features/converter/lib/font-schemas';
 
-type FontName = (typeof availableFonts)[number];
+function fontLabel(font: ConversionPair['from']) {
+  return font === 'Thanglish' ? 'Thanglish (Roman Tamil)' : font;
+}
 
-export default function FontCombobox({
+export default function FontCombobox<FontName extends ConversionPair['from']>({
   id,
   label,
   value,
   other,
+  options,
   onChange,
 }: {
   id: string;
   label: string;
   value: FontName;
-  other: FontName;
+  other: ConversionPair['from'];
+  options: readonly FontName[];
   onChange: (font: FontName) => void;
 }) {
   const [query, setQuery] = useState<string | null>(null);
-  const items = availableFonts.filter(
-    (font) => font !== other || font === value
-  );
+  const items = options.filter((font) => font !== other || font === value);
 
   return (
     <Field>
@@ -40,8 +42,9 @@ export default function FontCombobox({
       </FieldLabel>
       <Combobox<FontName>
         items={items}
+        itemToStringLabel={fontLabel}
         value={value}
-        inputValue={query ?? value}
+        inputValue={query ?? fontLabel(value)}
         onInputValueChange={(input, details) => {
           if (details.reason === 'input-change') setQuery(input);
         }}
@@ -58,7 +61,7 @@ export default function FontCombobox({
         <ComboboxInput
           id={id}
           aria-describedby="font-picker-help"
-          placeholder={value}
+          placeholder={fontLabel(value)}
           className="h-10 bg-background [&_input]:h-full [&_input]:text-base
             [&_input]:font-semibold [&_input]:text-foreground"
           onFocus={(event) => event.currentTarget.select()}
@@ -75,7 +78,7 @@ export default function FontCombobox({
                 value={font}
                 className="min-h-10 text-base"
               >
-                {font}
+                {fontLabel(font)}
               </ComboboxItem>
             )}
           </ComboboxList>

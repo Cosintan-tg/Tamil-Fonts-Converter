@@ -3,6 +3,7 @@
 import { usePathname } from 'next/navigation';
 import { useMemo, useState } from 'react';
 
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -11,16 +12,33 @@ import {
   FieldGroup,
   FieldLabel,
 } from '@/components/ui/field';
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from '@/components/ui/native-select';
+import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import EncodingBreadcrumb from '@/features/converter/components/encoding-breadcrumb';
 import FontCombobox from '@/features/converter/components/font-combobox';
-import { convertText } from '@/features/converter/lib/convert-text';
-import { fontFamilyMap } from '@/features/converter/lib/font-families';
+import TamilWordOutput, {
+  TamilOutputLabel,
+} from '@/features/converter/components/tamil-word-output';
+import {
+  convertText,
+  encodeTamil,
+} from '@/features/converter/lib/convert-text';
+import {
+  availableFonts,
+  fontFamilyMap,
+} from '@/features/converter/lib/font-families';
 import { conversionHref } from '@/features/converter/lib/font-routes';
 import {
   type ConversionPair,
   conversionPairSchema,
+  sourceSchema,
 } from '@/features/converter/lib/font-schemas';
+import { thanglishModels } from '@/features/converter/lib/thanglish-models';
+import { useThanglish } from '@/features/converter/lib/use-thanglish';
 
 function fontStyle(font: keyof typeof fontFamilyMap) {
   return {
@@ -45,24 +63,44 @@ export default function Converter({
 }) {
   const pathname = usePathname();
   const { from, to } = readPair(pathname) ?? initialPair;
+  const isThanglish = from === 'Thanglish';
+  const thanglish = useThanglish(isThanglish);
+  const [liveTyping, setLiveTyping] = useState(false);
   const [text, setText] = useState('');
+  const canConvert = !isThanglish || (!liveTyping && text.length > 0);
   const [submittedText, setSubmittedText] = useState('');
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>(
     'idle'
   );
-  const output = useMemo(
-    () => convertText(submittedText, from, to),
-    [submittedText, from, to]
-  );
+  const { output, unencoded } = useMemo(() => {
+    if (from === 'Thanglish') {
+      const tamil = thanglish.result?.segments.map(({ text }) => text).join('');
+      return encodeTamil(tamil ?? '', to);
+    }
+    return {
+      output: convertText(submittedText, from, to),
+      unencoded: [],
+    };
+  }, [submittedText, from, to, thanglish.result]);
 
   function selectPair(
-    nextFrom: keyof typeof fontFamilyMap,
-    nextTo: keyof typeof fontFamilyMap
+    nextFrom: ConversionPair['from'],
+    nextTo: ConversionPair['to']
   ) {
     setCopyStatus('idle');
-    setSubmittedText(text);
+    if (nextFrom !== 'Thanglish') {
+      setSubmittedText(text);
+      thanglish.cancelLive();
+    } else if (liveTyping && !isThanglish) {
+      thanglish.edit(text, text.length, true);
+    }
     // Keep the current editor mounted while Next synchronizes the shareable URL.
     window.history.pushState(null, '', conversionHref(nextFrom, nextTo));
+  }
+
+  function selectSpelling(offset: number, spelling: string) {
+    thanglish.select(offset, spelling);
+    setCopyStatus('idle');
   }
 
   async function copyOutput() {
@@ -84,7 +122,9 @@ export default function Converter({
           {from} to {to}
         </h1>
         <p className="text-base text-muted-foreground">
-          Choose two fonts and paste your text.
+          {isThanglish
+            ? 'Type or paste Roman Tamil.'
+            : 'Choose two fonts and paste your text.'}
         </p>
       </header>
       <Card size="sm">
@@ -93,32 +133,106 @@ export default function Converter({
             className="grid gap-3"
             onSubmit={(event) => {
               event.preventDefault();
+              if (!canConvert) return;
               setCopyStatus('idle');
-              setSubmittedText(text);
+              if (isThanglish) thanglish.submit(text);
+              else setSubmittedText(text);
             }}
           >
-            <FieldGroup className="grid w-full max-w-sm grid-cols-2 gap-3">
-              <FieldDescription id="font-picker-help" className="sr-only">
-                Type part of a font name, then choose from the list.
-              </FieldDescription>
-              <FontCombobox
-                id="fontFrom"
-                label="From"
-                value={from}
-                other={to}
-                onChange={(font) => selectPair(font, to)}
-              />
-              <FontCombobox
-                id="fontTo"
-                label="To"
-                value={to}
-                other={from}
-                onChange={(font) => selectPair(from, font)}
-              />
-            </FieldGroup>
+            <div className="flex flex-wrap items-end gap-3">
+              <FieldGroup className="grid w-full max-w-md gap-3 sm:grid-cols-2">
+                <FieldDescription id="font-picker-help" className="sr-only">
+                  Type part of a name, then choose from the list.
+                </FieldDescription>
+                <FontCombobox
+                  id="fontFrom"
+                  label="From"
+                  value={from}
+                  other={to}
+                  options={sourceSchema.options}
+                  onChange={(font) => selectPair(font, to)}
+                />
+                <FontCombobox
+                  id="fontTo"
+                  label="To"
+                  value={to}
+                  other={from}
+                  options={availableFonts}
+                  onChange={(font) => selectPair(from, font)}
+                />
+              </FieldGroup>
+              {isThanglish && (
+                <div
+                  className="flex min-h-10 flex-wrap items-center gap-x-4
+                    gap-y-2 md:ms-auto"
+                >
+                  <Field orientation="horizontal" className="w-auto flex-wrap">
+                    {thanglishModels.length > 1 ? (
+                      <>
+                        <FieldLabel htmlFor="thanglish-model">Model</FieldLabel>
+                        <NativeSelect
+                          id="thanglish-model"
+                          value={thanglish.model.id}
+                          onChange={(event) => {
+                            const model = thanglishModels.find(
+                              ({ id }) => id === event.target.value
+                            );
+                            if (!model) return;
+                            setCopyStatus('idle');
+                            thanglish.changeModel(model, text, liveTyping);
+                          }}
+                        >
+                          {thanglishModels.map(({ id, name, version }) => (
+                            <NativeSelectOption key={id} value={id}>
+                              {name} {version}
+                            </NativeSelectOption>
+                          ))}
+                        </NativeSelect>
+                      </>
+                    ) : (
+                      <p
+                        className="text-sm"
+                        title={`Version ${thanglish.model.version}`}
+                      >
+                        Model: {thanglish.model.name}
+                      </p>
+                    )}
+                    <FieldDescription
+                      role="status"
+                      data-state={thanglish.modelStatus}
+                      className="data-[state=failed]:text-destructive"
+                    >
+                      {thanglish.modelStatus === 'loading' &&
+                        `Loading ${thanglish.model.name}…`}
+                      {thanglish.modelStatus === 'failed' &&
+                        `Could not load ${thanglish.model.name}.`}
+                    </FieldDescription>
+                  </Field>
+                  <Field orientation="horizontal" className="w-auto shrink-0">
+                    <Switch
+                      id="live-typing"
+                      checked={liveTyping}
+                      onCheckedChange={(checked) => {
+                        setLiveTyping(checked);
+                        if (checked) {
+                          setCopyStatus('idle');
+                          thanglish.edit(text, text.length, true);
+                        } else {
+                          thanglish.cancelLive();
+                        }
+                      }}
+                    />
+                    <FieldLabel htmlFor="live-typing">Live typing</FieldLabel>
+                  </Field>
+                </div>
+              )}
+            </div>
             <FieldGroup className="grid gap-3 md:grid-cols-2">
               <Field>
-                <FieldLabel className="text-base" htmlFor="textInput">
+                <FieldLabel
+                  className="min-h-6 items-center text-base"
+                  htmlFor="textInput"
+                >
                   Text to convert
                 </FieldLabel>
                 <Textarea
@@ -126,37 +240,108 @@ export default function Converter({
                   className="field-sizing-fixed h-(--editor-pane-height)
                     min-h-28 resize-y bg-background text-base leading-relaxed"
                   spellCheck={false}
-                  style={fontStyle(from)}
+                  style={isThanglish ? undefined : fontStyle(from)}
                   value={text}
-                  onChange={(event) => setText(event.target.value)}
-                  placeholder="இங்கே உரையை உள்ளிடவும்..."
+                  onChange={(event) => {
+                    const { value, selectionStart } = event.currentTarget;
+                    setText(value);
+                    if (isThanglish) {
+                      thanglish.edit(value, selectionStart, liveTyping);
+                      if (liveTyping) setCopyStatus('idle');
+                    }
+                  }}
+                  placeholder={
+                    isThanglish
+                      ? 'Type Thanglish here…'
+                      : 'இங்கே உரையை உள்ளிடவும்...'
+                  }
                 />
               </Field>
               <Field>
-                <FieldLabel className="text-base" htmlFor="textOutput">
-                  Converted text
-                </FieldLabel>
-                <Textarea
-                  id="textOutput"
-                  className="field-sizing-fixed h-(--editor-pane-height)
-                    min-h-28 resize-y bg-accent/40 text-base leading-relaxed"
-                  style={fontStyle(to)}
-                  value={output}
-                  placeholder="மாற்றப்பட்ட உரை இங்கே தோன்றும்..."
-                  readOnly
-                />
+                {isThanglish && to === 'Unicode' ? (
+                  <>
+                    <TamilOutputLabel id="converted-tamil-label">
+                      Converted text
+                    </TamilOutputLabel>
+                    <TamilWordOutput
+                      labelId="converted-tamil-label"
+                      segments={thanglish.result?.segments ?? []}
+                      onSelect={selectSpelling}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <FieldLabel
+                      className="min-h-6 items-center text-base"
+                      htmlFor="textOutput"
+                    >
+                      Converted text
+                    </FieldLabel>
+                    <Textarea
+                      id="textOutput"
+                      className="field-sizing-fixed h-(--editor-pane-height)
+                        min-h-28 resize-y bg-accent/40 text-base
+                        leading-relaxed"
+                      style={fontStyle(to)}
+                      value={output}
+                      placeholder="மாற்றப்பட்ட உரை இங்கே தோன்றும்..."
+                      readOnly
+                    />
+                  </>
+                )}
               </Field>
             </FieldGroup>
+            {isThanglish && thanglish.stale && thanglish.result && (
+              <Alert role="status">
+                <AlertDescription>
+                  Stale result from {thanglish.result.model.name}.
+                  {!liveTyping && ' Select Convert to refresh.'}
+                </AlertDescription>
+              </Alert>
+            )}
+            {isThanglish && to !== 'Unicode' && thanglish.result && (
+              <Field>
+                <TamilOutputLabel id="tamil-preview-label">
+                  Tamil preview (Unicode)
+                </TamilOutputLabel>
+                <TamilWordOutput
+                  labelId="tamil-preview-label"
+                  segments={thanglish.result.segments}
+                  onSelect={selectSpelling}
+                />
+              </Field>
+            )}
+            {unencoded.length > 0 && (
+              <Alert variant="destructive" role="status">
+                <AlertDescription>
+                  {to} has no mapping for these Tamil characters. They remain in
+                  Unicode in the copied text (
+                  {unencoded
+                    .map(
+                      (character) =>
+                        `U+${character.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`
+                    )
+                    .join(', ')}
+                  ).
+                </AlertDescription>
+              </Alert>
+            )}
             <div className="flex flex-wrap items-center gap-1.5">
-              <Button type="submit" className="min-h-11 px-2 text-base">
+              <Button
+                type="submit"
+                className="min-h-11 px-2 text-base"
+                disabled={!canConvert}
+              >
                 Convert
               </Button>
               <Button
                 type="button"
                 variant="outline"
                 className="min-h-11 px-2 text-base"
-                onClick={() => selectPair(to, from)}
-                disabled={from === to}
+                onClick={() => {
+                  if (from !== 'Thanglish') selectPair(to, from);
+                }}
+                disabled={isThanglish || from === to}
               >
                 Swap fonts
               </Button>
@@ -167,6 +352,7 @@ export default function Converter({
                 onClick={() => {
                   setText('');
                   setSubmittedText('');
+                  thanglish.reset();
                   setCopyStatus('idle');
                 }}
               >
@@ -184,12 +370,25 @@ export default function Converter({
             </div>
             <FieldDescription
               role="status"
-              data-state={copyStatus}
+              data-state={
+                isThanglish && thanglish.status === 'failed'
+                  ? 'failed'
+                  : copyStatus
+              }
               className="min-h-6 text-base data-[state=failed]:text-destructive"
             >
               {copyStatus === 'copied' && 'Copied to clipboard.'}
               {copyStatus === 'failed' &&
                 'Copy failed. Select the result to copy it.'}
+              {isThanglish &&
+                thanglish.modelStatus === 'ready' &&
+                thanglish.status === 'pending' &&
+                'Converting Thanglish…'}
+              {isThanglish &&
+                thanglish.status === 'failed' &&
+                (liveTyping
+                  ? 'Could not run the Tamil transliteration model. Edit the input to try again.'
+                  : 'Could not run the Tamil transliteration model. Select Convert to try again.')}
             </FieldDescription>
           </form>
         </CardContent>

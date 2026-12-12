@@ -48,6 +48,7 @@ const eslintConfig = defineConfig([
     'dist/**',
     'node_modules/**',
     'next-env.d.ts',
+    'src/features/converter/lib/vendor/translit.js',
   ]),
 ]);
 

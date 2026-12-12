@@ -2,3 +2,5 @@
 bun.lock
 next-env.d.ts
 .cache
+src/features/converter/lib/vendor/translit.js
+public/lekhani/tamil/rerank.json

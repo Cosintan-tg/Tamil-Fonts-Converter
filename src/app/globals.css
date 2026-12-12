@@ -52,6 +52,18 @@
 
 @theme {
   --animate-shimmer: shimmer 1.6s ease-in-out infinite;
+  --animate-word-highlight: word-highlight 700ms ease-out;
+
+  @keyframes word-highlight {
+    from {
+      background-color: var(--ring);
+      color: var(--primary-foreground);
+    }
+    to {
+      background-color: transparent;
+      color: inherit;
+    }
+  }
 
   @keyframes shimmer {
     from {
@@ -60,6 +72,12 @@
     to {
       background-position: -100% 0;
     }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --animate-word-highlight: word-highlight 700ms steps(1, end);
   }
 }
 

@@ -2,6 +2,8 @@ import { applyMapping, regExpList } from 'tamil-language-tools-and-assets';
 
 type Rule = [source: string, target: string];
 
+const tamilCharacter = /[\u0b80-\u0bff]/u;
+
 function compileRules(font: string, reverse: boolean) {
   const key = font === 'Nakkeeran' ? 'Nakkeeeran' : font;
   const mapping = Object.hasOwn(regExpList, key) ? regExpList[key] : undefined;
@@ -30,9 +32,28 @@ function compileRules(font: string, reverse: boolean) {
   return rules;
 }
 
-function applyRules(text: string, font: string, reverse: boolean) {
+function applyRules(
+  text: string,
+  font: string,
+  reverse: boolean,
+  unencoded?: Set<string>
+) {
   if (font === 'Stmzh' || font === 'StmzhAnsi') {
-    return applyMapping(text, regExpList[reverse ? `Uni${font}` : font]);
+    const mapping = regExpList[reverse ? `Uni${font}` : font];
+    const output = applyMapping(text, mapping);
+    if (unencoded) {
+      // Some STMZH glyphs deliberately retain a Unicode vowel sign.
+      let remaining = output;
+      for (const [, target] of mapping) {
+        if (tamilCharacter.test(target)) {
+          remaining = remaining.replaceAll(target, '');
+        }
+      }
+      for (const character of remaining) {
+        if (tamilCharacter.test(character)) unencoded.add(character);
+      }
+    }
+    return output;
   }
 
   const rules = compileRules(font, reverse);
@@ -67,6 +88,9 @@ function applyRules(text: string, font: string, reverse: boolean) {
       output += match[1];
       index += match[0].length;
     } else {
+      if (unencoded && tamilCharacter.test(input[index])) {
+        unencoded.add(input[index]);
+      }
       output += input[index];
       index++;
     }
@@ -78,4 +102,11 @@ export function convertText(text: string, from: string, to: string) {
   if (from === to) return text;
   const unicode = from === 'Unicode' ? text : applyRules(text, from, false);
   return to === 'Unicode' ? unicode : applyRules(unicode, to, true);
+}
+
+export function encodeTamil(text: string, to: string) {
+  const unencoded = new Set<string>();
+  const output =
+    to === 'Unicode' ? text : applyRules(text, to, true, unencoded);
+  return { output, unencoded: [...unencoded] };
 }

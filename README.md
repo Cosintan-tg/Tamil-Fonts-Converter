@@ -12,6 +12,11 @@ Convert text between Tamil Unicode and legacy fonts such as Bamini, TAB, TAM, an
 
 Try `fp fh f` from Bamini to Unicode. The result is `கி கா க`.
 
+Choose **Thanglish (Roman Tamil)** in **From** to transliterate text in your
+browser. Select a Tamil word in the result or preview to choose another
+spelling. **Copy** uses the selected **To** encoding. The model runs locally.
+[Udgam Labs' Lekhani model, license, and notices](public/lekhani/README.md)
+
 The search bar works with **Ctrl+K** or **⌘K**. You can bookmark a conversion pair. Shared URLs contain the font names only.
 
 ## Run locally

@@ -1,1 +1,3 @@
 .husky/* text eol=lf
+src/features/converter/lib/vendor/translit.js -text
+public/lekhani/** -text
