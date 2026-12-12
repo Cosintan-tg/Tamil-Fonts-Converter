@@ -3,77 +3,22 @@ import './globals.css';
 import type { Metadata } from 'next';
 import { Geist } from 'next/font/google';
 
+import { siteOrigin } from '@/app/site-metadata';
 import SiteFooter from '@/components/site-footer';
 import SiteHeader from '@/components/site-header';
 
 const geist = Geist({ subsets: ['latin'], variable: '--font-geist' });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(siteOrigin),
   title: {
     default: 'Tamil Fonts Converter',
     template: '%s | Tamil Fonts Converter',
   },
-  description:
-    'Tamil Fonts Converter is a web application that allows users to easily convert Tamil text between various fonts and encodings.',
   applicationName: 'Tamil Fonts Converter',
-  keywords: [
-    'Tamil Fonts Converter',
-    'Tamil Font Converter',
-    'Tamil Text Converter',
-    'Font Conversion',
-    'Tamil Fonts',
-    'Unicode Tamil',
-    'Tamil Typing',
-    'Online Tamil Converter',
-    'Tamil Language Tools',
-    'Tamil Text Encoding',
-    'Tamil Font Tools',
-    'Tamil Unicode Converter',
-    'Tamil Font Encoder',
-    'Tamil Text Tools',
-    'Tamil Language Converter',
-    'Tamil Font Utility',
-    'Tamil Script Converter',
-    'Tamil Font Translator',
-  ],
   authors: [{ name: 'Senkanthal', url: 'https://senkanthal.org' }],
   creator: 'Senkanthal',
   publisher: 'Senkanthal',
-
-  openGraph: {
-    title: 'Tamil Fonts Converter',
-    description:
-      'Tamil Fonts Converter is a web application that allows users to easily convert Tamil text between various fonts and encodings.',
-    url: 'https://tfc.senkanthal.org',
-    siteName: 'Tamil Fonts Converter',
-    images: [
-      {
-        url: 'https://tfc.senkanthal.org/images/og.png',
-        width: 1200,
-        height: 630,
-        alt: 'Tamil Fonts Converter',
-      },
-    ],
-    locale: 'en',
-    type: 'website',
-  },
-
-  twitter: {
-    card: 'summary_large_image',
-    title: 'Tamil Fonts Converter',
-    description:
-      'Tamil Fonts Converter is a web application that allows users to easily convert Tamil text between various fonts and encodings.',
-    images: ['https://tfc.senkanthal.org/images/og.png'],
-    creator: '@sivothayan',
-  },
-
-  alternates: {
-    canonical: 'https://tfc.senkanthal.org',
-    languages: {
-      en: 'https://tfc.senkanthal.org',
-      ta: 'https://tfc.senkanthal.org',
-    },
-  },
 
   robots: {
     index: true,

@@ -8,6 +8,7 @@ import {
   type fontFamilyMap,
 } from '@/features/converter/lib/font-families';
 import { conversionHref } from '@/features/converter/lib/font-routes';
+import { getPriorityConversion } from '@/features/converter/lib/priority-conversions';
 
 export default function ConversionDirectory({
   fontName,
@@ -15,6 +16,8 @@ export default function ConversionDirectory({
   fontName: keyof typeof fontFamilyMap;
 }) {
   const otherFonts = availableFonts.filter((font) => font !== fontName);
+  const sources =
+    fontName === 'Unicode' ? ['Thanglish' as const, ...otherFonts] : otherFonts;
   const directions = [
     {
       title: `From ${fontName}`,
@@ -22,7 +25,7 @@ export default function ConversionDirectory({
     },
     {
       title: `To ${fontName}`,
-      pairs: otherFonts.map((from) => ({ from, to: fontName })),
+      pairs: sources.map((from) => ({ from, to: fontName })),
     },
   ];
 
@@ -61,6 +64,7 @@ export default function ConversionDirectory({
                     >
                       <ItemContent>
                         <ItemTitle className="line-clamp-none text-base">
+                          {getPriorityConversion({ from, to }) && 'Convert '}
                           {from} to {to}
                         </ItemTitle>
                       </ItemContent>

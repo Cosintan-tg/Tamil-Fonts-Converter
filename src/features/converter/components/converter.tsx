@@ -37,6 +37,7 @@ import {
   conversionPairSchema,
   sourceSchema,
 } from '@/features/converter/lib/font-schemas';
+import { getPriorityConversion } from '@/features/converter/lib/priority-conversions';
 import { thanglishModels } from '@/features/converter/lib/thanglish-models';
 import { useThanglish } from '@/features/converter/lib/use-thanglish';
 
@@ -63,6 +64,7 @@ export default function Converter({
 }) {
   const pathname = usePathname();
   const { from, to } = readPair(pathname) ?? initialPair;
+  const priorityConversion = getPriorityConversion({ from, to });
   const isThanglish = from === 'Thanglish';
   const thanglish = useThanglish(isThanglish);
   const [liveTyping, setLiveTyping] = useState(false);
@@ -393,6 +395,11 @@ export default function Converter({
           </form>
         </CardContent>
       </Card>
+      {priorityConversion && (
+        <p className="text-muted-foreground">
+          {priorityConversion.description}
+        </p>
+      )}
     </main>
   );
 }
