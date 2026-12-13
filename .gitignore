@@ -45,3 +45,6 @@ next-env.d.ts
 
 # Shared project skills
 /.agents/
+/public/ocr-runtime/
+/public/ocr-offline.js
+/test-results/

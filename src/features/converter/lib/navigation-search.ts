@@ -3,6 +3,7 @@ import { conversionHref, fontHref } from '@/features/converter/lib/font-routes';
 
 const directoryPages = [
   { href: '/', label: 'All encodings', kind: 'Directory' },
+  { href: '/ocr', label: 'Tamil OCR', kind: 'Tool' },
   ...availableFonts.map((font) => ({
     href: fontHref(font),
     label: font,

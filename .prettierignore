@@ -4,3 +4,5 @@ next-env.d.ts
 .cache
 src/features/converter/lib/vendor/translit.js
 public/lekhani/tamil/rerank.json
+public/ocr-runtime/
+public/ocr-offline.js

@@ -19,6 +19,17 @@ spelling. **Copy** uses the selected **To** encoding. The model runs locally.
 
 The search bar works with **Ctrl+K** or **⌘K**. You can bookmark a conversion pair. Shared URLs contain the font names only.
 
+## Tamil OCR
+
+Open **OCR** in the header to extract editable Tamil and English from a JPEG,
+PNG, WebP, or scanned PDF. Files stay in the browser. Extract one PDF page or all
+pages in order, with progress and cancellation. Edit, copy, download, or send
+the Unicode result to the font converter.
+
+Download the OCR files while connected. When the tool says **Ready offline**,
+bookmark `/ocr` to reopen it offline in the same browser profile. See [OCR model,
+storage, limits, and benchmark details](docs/OCR.md).
+
 ## Run locally
 
 Install [Bun](https://bun.sh/) using the version in [`.bun-version`](.bun-version).

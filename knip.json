@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip/schema.json",
-  "entry": ["src/**/*.test.ts"],
+  "entry": ["src/**/*.test.ts", "src/features/converter/ocr/*.worker.ts"],
   "ignoreIssues": {
     "src/components/ui/**": ["exports", "types"]
   }

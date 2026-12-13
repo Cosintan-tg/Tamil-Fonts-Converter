@@ -1,8 +1,10 @@
 import Image from 'next/image';
 import Link from 'next/link';
 
+import { buttonVariants } from '@/components/ui/button';
 import { Item, ItemTitle } from '@/components/ui/item';
 import NavigationSearch from '@/features/converter/components/navigation-search';
+import { cn } from '@/lib/utils';
 
 export default function SiteHeader() {
   return (
@@ -31,6 +33,14 @@ export default function SiteHeader() {
             Tamil Fonts Converter
           </ItemTitle>
         </Item>
+        <Link
+          href="/ocr"
+          prefetch={false}
+          aria-label="Tamil OCR"
+          className={cn(buttonVariants({ variant: 'ghost' }), 'min-h-11')}
+        >
+          OCR
+        </Link>
         <NavigationSearch />
       </div>
     </header>

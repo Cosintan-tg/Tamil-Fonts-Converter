@@ -1,0 +1,194 @@
+import { env, InferenceSession, Tensor } from 'onnxruntime-web/wasm';
+
+import { loadOcrAssets } from '@/features/converter/ocr/assets';
+import { detectionBoxes, readingRows } from '@/features/converter/ocr/geometry';
+import {
+  decodeImage,
+  detectionPixels,
+  detectorInput,
+  recognizerInput,
+} from '@/features/converter/ocr/image';
+import {
+  decodeCtc,
+  loadDictionary,
+} from '@/features/converter/ocr/recognition';
+import type {
+  ExecutionProvider,
+  OcrImage,
+  OcrRegion,
+  OcrRequest,
+  OcrResponse,
+} from '@/features/converter/ocr/types';
+
+const maxRegions = 200;
+const send = (message: OcrResponse) => self.postMessage(message);
+
+async function initialize(provider: ExecutionProvider) {
+  const files = await loadOcrAssets((progress) =>
+    send({ type: 'progress', progress })
+  );
+  send({ type: 'progress', progress: { stage: 'initialize' } });
+  const start = performance.now();
+  const dictionary = loadDictionary(files.dictionary);
+  env.wasm.numThreads = 1;
+  env.wasm.wasmBinary = files.wasm;
+  const options = { executionProviders: [provider] };
+  const detector = await InferenceSession.create(files.detection, options);
+  try {
+    const recognizer = await InferenceSession.create(
+      files.recognition,
+      options
+    );
+    return {
+      detector,
+      recognizer,
+      dictionary,
+      provider,
+      initializationMs: performance.now() - start,
+    };
+  } catch (error) {
+    await detector.release();
+    throw error;
+  } finally {
+    env.wasm.wasmBinary = undefined;
+  }
+}
+
+type Sessions = Awaited<ReturnType<typeof initialize>>;
+
+async function run(
+  session: InferenceSession,
+  { tensor, width, height }: ReturnType<typeof detectorInput>
+) {
+  const input = new Tensor('float32', tensor, [1, 3, height, width]);
+  try {
+    const outputs = await session.run({ [session.inputNames[0]]: input }, [
+      session.outputNames[0],
+    ]);
+    return outputs[session.outputNames[0]];
+  } finally {
+    input.dispose();
+  }
+}
+
+async function recognize(input: OcrImage, sessions: Sessions) {
+  const start = performance.now() - ('decodeMs' in input ? input.decodeMs : 0);
+  if ('image' in input)
+    send({ type: 'progress', progress: { stage: 'decode' } });
+  const context =
+    'image' in input
+      ? await decodeImage(input.image, input.rotation)
+      : undefined;
+  const { width, height } = 'source' in input ? input.source : context!.canvas;
+  try {
+    send({ type: 'progress', progress: { stage: 'detect' } });
+    const pixels =
+      'detection' in input ? input.detection : detectionPixels(context!.canvas);
+    const output = await run(sessions.detector, detectorInput(pixels));
+    let detections;
+    try {
+      const [batch, channels, rows, columns] = output.dims;
+      if (
+        batch !== 1 ||
+        channels !== 1 ||
+        !(output.data instanceof Float32Array) ||
+        output.data.length !== rows * columns
+      ) {
+        throw new Error('The OCR detector returned an unexpected image shape.');
+      }
+      detections = detectionBoxes(output.data, columns, rows, width, height);
+    } finally {
+      output.dispose();
+    }
+
+    const rows = readingRows(detections.regions);
+    const total = Math.min(maxRegions, detections.regions.length);
+    const regions: OcrRegion[] = [];
+    const lines: string[] = [];
+    if (total) {
+      const source =
+        'source' in input
+          ? input.source
+          : context!.getImageData(0, 0, width, height);
+      for (const row of rows) {
+        const fragments: string[] = [];
+        for (const box of row) {
+          if (regions.length === total) break;
+          send({
+            type: 'progress',
+            progress: { stage: 'recognize', completed: regions.length, total },
+          });
+          const output = await run(
+            sessions.recognizer,
+            recognizerInput(source, box.box)
+          );
+          try {
+            if (!(output.data instanceof Float32Array)) {
+              throw new Error('The OCR recognizer returned unexpected data.');
+            }
+            const result = decodeCtc(
+              output.data,
+              output.dims,
+              sessions.dictionary
+            );
+            regions.push({ ...box, ...result });
+            if (result.text) fragments.push(result.text);
+          } finally {
+            output.dispose();
+          }
+        }
+        if (fragments.length) lines.push(fragments.join(' '));
+        if (regions.length === total) break;
+      }
+    }
+    return {
+      width,
+      height,
+      text: lines.join('\n'),
+      regions,
+      durationMs: performance.now() - start,
+      provider: sessions.provider,
+      truncated: detections.truncated || detections.regions.length > maxRegions,
+    };
+  } finally {
+    if (context) {
+      context.canvas.width = 1;
+      context.canvas.height = 1;
+    }
+  }
+}
+
+let sessions: Sessions | undefined;
+let busy = false;
+
+self.addEventListener('message', async ({ data }: MessageEvent<OcrRequest>) => {
+  if (busy) return;
+  busy = true;
+  try {
+    if (data.action === 'initialize') {
+      sessions ??= await initialize(data.provider);
+      send({
+        type: 'ready',
+        initializationMs: sessions.initializationMs,
+        workerCanvas: typeof OffscreenCanvas !== 'undefined',
+      });
+    } else {
+      if (!sessions)
+        throw new Error('Initialize the OCR model before extracting text.');
+      send({
+        type: 'result',
+        result: await recognize(data, sessions),
+      });
+    }
+  } catch (error) {
+    send({
+      type: 'error',
+      message:
+        error instanceof Error
+          ? error.message
+          : 'The OCR worker could not complete this request.',
+    });
+  } finally {
+    busy = false;
+  }
+});
