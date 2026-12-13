@@ -18,3 +18,5 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: bun --bun run --sequential lint format:check typecheck test knip build
+      - run: bun --bun run playwright install --with-deps chromium
+      - run: bun --bun run test:ocr:browser
