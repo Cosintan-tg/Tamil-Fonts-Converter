@@ -70,6 +70,7 @@ export async function validateImage(image: Blob) {
       'Use an image under 16 megapixels and at most 8192 pixels on either side.'
     );
   }
+  return { width, height };
 }
 
 function canvas(width: number, height: number) {

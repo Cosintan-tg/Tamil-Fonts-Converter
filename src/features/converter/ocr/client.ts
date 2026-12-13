@@ -1,4 +1,3 @@
-import { hasOcrAssets } from '@/features/converter/ocr/assets';
 import { decodeImage, detectionPixels } from '@/features/converter/ocr/image';
 import { ocrAssets } from '@/features/converter/ocr/manifest';
 import type {
@@ -22,8 +21,6 @@ export class OcrClient {
   #cancel?: () => void;
   #workerCanvas = true;
   #preparation?: AbortController;
-
-  static hasModels = hasOcrAssets;
 
   async removeModels() {
     this.dispose();

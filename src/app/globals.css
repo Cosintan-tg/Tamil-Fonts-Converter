@@ -50,11 +50,14 @@
   --input: #7c8481;
   --ring: #008573;
   --editor-pane-height: clamp(7rem, calc((100dvh - 37.5rem) / 2), 14rem);
+  --ocr-work-area: clamp(13rem, 34dvh, 25rem);
 }
 
 @media (width >= 48rem) {
   :root {
     --editor-pane-height: clamp(9rem, calc(100dvh - 34rem), 16rem);
+    /* Keep room for the page header, panel controls, and footer. */
+    --ocr-work-area: clamp(13rem, min(34dvh, calc(100dvh - 35rem)), 25rem);
   }
 }
 

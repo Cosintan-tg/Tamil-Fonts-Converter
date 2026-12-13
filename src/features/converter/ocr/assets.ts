@@ -41,10 +41,7 @@ async function downloadAsset(asset: Asset, onBytes: (loaded: number) => void) {
   } finally {
     reader.releaseLock();
   }
-  if (
-    size !== output.length ||
-    !(await matchesOcrAsset(output.buffer, asset))
-  ) {
+  if (size !== output.length) {
     throw new Error(
       'The OCR download did not pass its integrity check. Try again.'
     );
@@ -58,26 +55,64 @@ export async function loadOcrAssets(
   const cache = await caches.open(ocrAssets.cache).catch(() => undefined);
   const output = new Map<keyof typeof ocrAssets.files, ArrayBuffer>();
   let loaded = 0;
-  let lastUpdate = -Infinity;
+  let downloaded = 0;
   for (const key of Object.keys(
     ocrAssets.files
   ) as (keyof typeof ocrAssets.files)[]) {
     const asset = ocrAssets.files[key];
+    const name = asset.path.split('/').at(-1)!;
+    const report = (
+      stage: 'download' | 'verify' | 'cache',
+      bytes = 0,
+      transferred = 0,
+      bytesPerSecond?: number
+    ) =>
+      onProgress({
+        stage,
+        asset: name,
+        loaded: loaded + bytes,
+        downloaded: downloaded + transferred,
+        total: ocrDownloadBytes,
+        bytesPerSecond,
+        secondsRemaining:
+          bytesPerSecond && (asset.bytes - bytes) / bytesPerSecond,
+      });
     const cached = await cache?.match(asset.path);
     let data = await cached?.arrayBuffer().catch(() => undefined);
+    if (data) report('verify');
     if (!data || !(await matchesOcrAsset(data, asset))) {
       if (cached) await cache?.delete(asset.path);
+      let lastUpdate = -Infinity;
+      let started: number | undefined;
+      let initialBytes = 0;
+      report('download');
       data = await downloadAsset(asset, (bytes) => {
         const now = performance.now();
+        if (started === undefined) {
+          started = now;
+          initialBytes = bytes;
+        }
         if (now - lastUpdate < 100 && bytes !== asset.bytes) return;
         lastUpdate = now;
-        onProgress({
-          stage: 'download',
-          loaded: loaded + bytes,
-          total: ocrDownloadBytes,
-        });
+        const elapsed = (now - started) / 1000;
+        report(
+          'download',
+          bytes,
+          bytes,
+          elapsed >= 1.5 && bytes < asset.bytes
+            ? (bytes - initialBytes) / elapsed
+            : undefined
+        );
       });
+      downloaded += data.byteLength;
+      report('verify', data.byteLength);
+      if (!(await matchesOcrAsset(data, asset))) {
+        throw new Error(
+          `Integrity check failed for ${name}. Retry the download.`
+        );
+      }
       // A full storage quota still permits OCR in the current worker.
+      if (cache) report('cache', data.byteLength);
       await cache?.put(asset.path, new Response(data)).catch(() => undefined);
     }
     loaded += asset.bytes;
@@ -91,13 +126,30 @@ export async function loadOcrAssets(
   };
 }
 
-export async function hasOcrAssets() {
+export type OcrAssetStatus = 'missing' | 'incomplete' | 'cached';
+
+export async function inspectOcrAssets(): Promise<{
+  status: OcrAssetStatus;
+  bytes: number;
+}> {
   if (typeof caches === 'undefined' || !(await caches.has(ocrAssets.cache))) {
-    return false;
+    return { status: 'missing', bytes: 0 };
   }
   const cache = await caches.open(ocrAssets.cache);
-  const entries = await Promise.all(
-    Object.values(ocrAssets.files).map(({ path }) => cache.match(path))
-  );
-  return entries.every(Boolean);
+  let bytes = 0;
+  let hasEntries = false;
+  for (const asset of Object.values(ocrAssets.files)) {
+    const entry = await cache.match(asset.path);
+    if (!entry) continue;
+    hasEntries = true;
+    const data = await entry.arrayBuffer().catch(() => undefined);
+    if (data && (await matchesOcrAsset(data, asset))) bytes += asset.bytes;
+  }
+  const status =
+    bytes === ocrDownloadBytes
+      ? 'cached'
+      : hasEntries
+        ? 'incomplete'
+        : 'missing';
+  return { status, bytes };
 }

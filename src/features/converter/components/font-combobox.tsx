@@ -23,13 +23,15 @@ export default function FontCombobox<FontName extends ConversionPair['from']>({
   value,
   other,
   options,
+  describedBy = 'font-picker-help',
   onChange,
 }: {
   id: string;
   label: string;
   value: FontName;
-  other: ConversionPair['from'];
+  other?: ConversionPair['from'];
   options: readonly FontName[];
+  describedBy?: string;
   onChange: (font: FontName) => void;
 }) {
   const [query, setQuery] = useState<string | null>(null);
@@ -37,7 +39,7 @@ export default function FontCombobox<FontName extends ConversionPair['from']>({
 
   return (
     <Field>
-      <FieldLabel className="text-base" htmlFor={id}>
+      <FieldLabel className="text-base whitespace-nowrap" htmlFor={id}>
         {label}
       </FieldLabel>
       <Combobox<FontName>
@@ -60,7 +62,7 @@ export default function FontCombobox<FontName extends ConversionPair['from']>({
       >
         <ComboboxInput
           id={id}
-          aria-describedby="font-picker-help"
+          aria-describedby={describedBy}
           placeholder={fontLabel(value)}
           className="h-10 bg-background [&_input]:h-full [&_input]:text-base
             [&_input]:font-semibold [&_input]:text-foreground"

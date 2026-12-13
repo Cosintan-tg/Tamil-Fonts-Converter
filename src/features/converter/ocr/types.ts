@@ -26,8 +26,19 @@ export type OcrResult = {
 };
 
 export type OcrProgress =
-  | { stage: 'download'; loaded: number; total: number }
-  | { stage: 'initialize' | 'decode' | 'detect' }
+  | {
+      stage: 'download' | 'verify' | 'cache';
+      asset: string;
+      loaded: number;
+      downloaded: number;
+      total: number;
+      bytesPerSecond?: number;
+      secondsRemaining?: number;
+    }
+  | {
+      stage:
+        'prepare' | 'initialize' | 'shell' | 'decode' | 'detect' | 'assemble';
+    }
   | { stage: 'recognize'; completed: number; total: number };
 
 export type OcrImage =

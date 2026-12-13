@@ -37,10 +37,6 @@ import {
   conversionPairSchema,
   sourceSchema,
 } from '@/features/converter/lib/font-schemas';
-import {
-  clearOcrText,
-  readOcrText,
-} from '@/features/converter/lib/ocr-handoff';
 import { getPriorityConversion } from '@/features/converter/lib/priority-conversions';
 import { thanglishModels } from '@/features/converter/lib/thanglish-models';
 import { useThanglish } from '@/features/converter/lib/use-thanglish';
@@ -103,7 +99,7 @@ export default function Converter({
   const isThanglish = from === 'Thanglish';
   const thanglish = useThanglish(isThanglish);
   const [liveTyping, setLiveTyping] = useState(false);
-  const [text, setText] = useState(() => readOcrText(pathname));
+  const [text, setText] = useState('');
   const canConvert = !isThanglish || (!liveTyping && text.length > 0);
   const [submittedText, setSubmittedText] = useState('');
   const [clearedAt, setClearedAt] = useState<number | null>(null);
@@ -122,10 +118,6 @@ export default function Converter({
     };
   }, [submittedText, from, to, thanglish.result]);
   const copyStatus = copyResult?.output === output ? copyResult.status : 'idle';
-
-  useEffect(() => {
-    if (readOcrText(pathname)) clearOcrText();
-  }, [pathname]);
 
   useEffect(() => {
     if (copyResult?.status !== 'copied') return;

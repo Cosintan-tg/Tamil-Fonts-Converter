@@ -8,10 +8,12 @@ type Preview = {
   blob: Blob;
   url: string;
   name: string;
+  bytes: number;
+  dimensions?: { width: number; height: number };
   pdf?: { page: number; pages: number };
 };
 
-type Pdf = { document: PDFDocumentProxy; name: string };
+type Pdf = { document: PDFDocumentProxy; name: string; bytes: number };
 
 function release(document?: PDFDocumentProxy) {
   void document?.loadingTask.destroy().catch(() => {});
@@ -83,13 +85,15 @@ export function useOcrDocument() {
         file.type !== 'application/pdf' &&
         !/\.pdf$/i.test(file.name)
       ) {
-        await validateImage(file);
+        const dimensions = await validateImage(file);
         signal.throwIfAborted();
         release(source.pdf?.document);
         source.pdf = undefined;
         setImage({
           blob: file,
           name: file.name,
+          bytes: file.size,
+          dimensions,
           url: URL.createObjectURL(file),
         });
         return;
@@ -101,10 +105,11 @@ export function useOcrDocument() {
         const blob = await renderOcrPdfPage(document, 1, signal);
         signal.throwIfAborted();
         release(source.pdf?.document);
-        source.pdf = { document, name: file.name };
+        source.pdf = { document, name: file.name, bytes: file.size };
         setImage({
           blob,
           name: file.name,
+          bytes: file.size,
           url: URL.createObjectURL(blob),
           pdf: { page: 1, pages: document.numPages },
         });
@@ -124,6 +129,7 @@ export function useOcrDocument() {
       setImage({
         blob,
         name: pdf.name,
+        bytes: pdf.bytes,
         url: URL.createObjectURL(blob),
         pdf: { page, pages: pdf.document.numPages },
       });

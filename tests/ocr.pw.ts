@@ -1,9 +1,14 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
-import { ocrAssets } from '@/features/converter/ocr/manifest';
+import { convertText } from '@/features/converter/lib/convert-text';
+import {
+  ocrAssets,
+  ocrDownloadBytes,
+  pdfAssetBase,
+} from '@/features/converter/ocr/manifest';
 import type {
   OcrRequest,
   OcrResponse,
@@ -15,7 +20,22 @@ const path = (name: string) =>
   fileURLToPath(new URL(`./fixtures/ocr/${name}`, import.meta.url));
 const mixed = 'தமிழ் Tamil 2026';
 
-test('extracts text locally, copies and downloads edits, and transfers Unicode to the existing converter', async ({
+const sourceStatus = (page: Page) => page.locator('#ocr-progress-label');
+const modelStatus = (page: Page) =>
+  page.getByRole('region', { name: 'Offline OCR' });
+const manage = (page: Page) => modelStatus(page).getByRole('button');
+
+async function selectEncoding(page: Page, font: string) {
+  const picker = page.getByRole('combobox', { name: 'Output encoding' });
+  await picker.fill(font);
+  await expect(
+    page.getByRole('option', { name: font, exact: true })
+  ).toBeVisible();
+  await picker.press('Enter');
+  await expect(picker).toHaveValue(font);
+}
+
+test('extracts mixed text and exports edits in the selected encoding locally', async ({
   page,
   context,
 }) => {
@@ -44,32 +64,46 @@ test('extracts text locally, copies and downloads edits, and transfers Unicode t
       .filter((request) => request.includes(' http'))
       .every((request) => request.startsWith('GET http://localhost:3219/'))
   ).toBe(true);
-  await result.fill('கி கா க Tamil 2026');
+  const edited = 'கி கா க Tamil 2026\n  தமிழ்';
+  await result.fill(edited);
+  await page.getByRole('button', { name: 'Extract text' }).click();
+  await expect(page.getByText('Replace your text edits?')).toBeVisible();
+  await page.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(result).toHaveValue(edited);
+  const expected = 'fp fh f Tamil 2026\n  jkpo;';
+  await selectEncoding(page, 'Bamini');
+  const preview = page.getByRole('textbox', { name: 'Bamini output' });
+  await expect(preview).toHaveValue(expected);
+  await expect(preview).not.toBeEditable();
+  await expect(preview).toHaveCSS('font-family', 'Bamini, sans-serif');
   await page.getByRole('button', { name: 'Copy', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('Copied');
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-    'கி கா க Tamil 2026'
-  );
+  await expect(page.locator('#ocr-output-help')).toContainText('Copied Bamini');
+  expect(
+    (await page.evaluate(() => navigator.clipboard.readText())).replaceAll(
+      '\r\n',
+      '\n'
+    )
+  ).toBe(expected);
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Download text' }).click(),
   ]);
-  expect(await readFile((await download.path())!, 'utf8')).toBe(
-    'கி கா க Tamil 2026'
-  );
-  await page.getByRole('button', { name: 'Send to converter' }).click();
-  await expect(page).toHaveURL(/\/f\/Unicode\/t\/Bamini$/);
-  await expect(
-    page.getByRole('textbox', { name: 'Text to convert' })
-  ).toHaveValue('கி கா க Tamil 2026');
-  await page.getByRole('button', { name: 'Convert', exact: true }).click();
-  await expect(
-    page.getByRole('textbox', { name: 'Converted text' })
-  ).toHaveValue('fp fh f Tamil 2026');
-  await page.reload();
-  await expect(
-    page.getByRole('textbox', { name: 'Text to convert' })
-  ).toHaveValue('');
+  expect(download.suggestedFilename()).toBe('tamil-ocr-bamini.txt');
+  expect(await readFile((await download.path())!, 'utf8')).toBe(expected);
+  for (const font of ['Tab', 'Tam', 'Tscii']) {
+    await selectEncoding(page, font);
+    await expect(
+      page.getByRole('textbox', { name: `${font} output` })
+    ).toHaveValue(convertText(edited, 'Unicode', font));
+  }
+  await page.getByRole('button', { name: 'Edit Unicode' }).click();
+  await expect(result).toHaveValue(edited);
+  await result.fill(`${edited}!?`);
+  await selectEncoding(page, 'Unicode');
+  await expect(result).toHaveValue(`${edited}!?`);
+  await page.getByRole('button', { name: 'Restore OCR text' }).click();
+  await expect(result).toHaveValue(mixed);
+  await expect(page).toHaveURL(/\/ocr$/);
 });
 
 test('reopens the complete OCR page offline and reads a new image and PDF', async ({
@@ -77,16 +111,21 @@ test('reopens the complete OCR page offline and reads a new image and PDF', asyn
   page,
   context,
 }) => {
+  test.setTimeout(90_000);
   await page.goto('/ocr');
   const asset = await context.request.head(ocrAssets.files.recognition.path);
   const maxAge = Number(
     asset.headers()['cache-control']?.match(/max-age=(\d+)/)?.[1]
   );
   expect(maxAge).toBeGreaterThanOrEqual(30 * 24 * 60 * 60);
-  await page.getByRole('button', { name: 'Download OCR files' }).click();
-  await expect(
-    page.getByText('Ready offline.', { exact: false })
-  ).toBeVisible();
+  await manage(page).click();
+  await page
+    .getByRole('button', { name: 'Download OCR files', exact: true })
+    .click();
+  await expect(modelStatus(page).getByRole('status')).toHaveText(
+    'Ready offline',
+    { timeout: 45_000 }
+  );
   await page.close();
   await context.setOffline(true);
   const offline = await context.newPage();
@@ -95,9 +134,9 @@ test('reopens the complete OCR page offline and reads a new image and PDF', asyn
   await expect(
     offline.getByRole('heading', { name: 'Tamil OCR' })
   ).toBeVisible();
-  await expect(
-    offline.getByText('Ready offline.', { exact: false })
-  ).toBeVisible();
+  await expect(modelStatus(offline).getByRole('status')).toHaveText(
+    'Ready offline'
+  );
   if (browserName === 'chromium')
     await offline.evaluate(
       (bytes) => {
@@ -146,9 +185,10 @@ test('reopens the complete OCR page offline and reads a new image and PDF', asyn
           const observer = new MutationObserver(() => {
             const label = document.getElementById('ocr-progress-label');
             if (!label?.textContent?.includes('page 2 of 2')) return;
-            const value = document
-              .querySelector('main progress')
-              ?.getAttribute('value');
+            const value = label
+              .closest('[role="region"]')
+              ?.querySelector('[role="progressbar"]')
+              ?.getAttribute('aria-valuenow');
             const cancel = Array.from(
               document.querySelectorAll('main button')
             ).find((button) => button.textContent?.trim() === 'Cancel') as
@@ -168,7 +208,7 @@ test('reopens the complete OCR page offline and reads a new image and PDF', asyn
             observer.disconnect();
             reject(new Error('Did not reach page 2 before cancellation.'));
           }, 15_000);
-          observer.observe(document.querySelector('main [role="status"]')!, {
+          observer.observe(document.getElementById('ocr-progress-label')!, {
             subtree: true,
             childList: true,
             characterData: true,
@@ -178,13 +218,13 @@ test('reopens the complete OCR page offline and reads a new image and PDF', asyn
     allPages.click(),
   ]);
   expect(atCancellation).toBeGreaterThanOrEqual(0.5);
-  await expect(offline.getByRole('status')).toContainText('OCR cancelled.');
+  await expect(sourceStatus(offline)).toContainText('OCR cancelled.');
   await expect(
     offline.getByRole('textbox', { name: 'Extracted text' })
   ).toHaveValue(mixed);
   await allPages.click();
-  await expect(offline.getByRole('status')).toContainText(
-    'Processed 2 PDF pages. Found text on 2.'
+  await expect(sourceStatus(offline)).toContainText(
+    'Found text on 2 of 2 PDF pages.'
   );
   const combined = await offline
     .getByRole('textbox', { name: 'Extracted text' })
@@ -193,16 +233,40 @@ test('reopens the complete OCR page offline and reads a new image and PDF', asyn
   expect(pages).toHaveLength(2);
   expect(pages[0]).toContain('கல்வி');
   expect(pages[1]).toBe(mixed);
+  await selectEncoding(offline, 'Bamini');
+  await expect(
+    offline.getByRole('textbox', { name: 'Bamini output' })
+  ).toHaveValue(convertText(combined, 'Unicode', 'Bamini'));
   await expect(offline.getByLabel('PDF page')).toHaveValue('2');
   expect(
     await offline.evaluate(() => document.documentElement.scrollWidth)
   ).toBeLessThanOrEqual(360);
   await offline.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   expect((await offline.getByRole('banner').boundingBox())?.y).toBe(0);
+  await offline.evaluate(
+    async ({ key, file }) => {
+      await (await caches.open(key)).delete(file);
+    },
+    { key: ocrAssets.shellCache, file: pdfAssetBase + 'pdf.worker.min.mjs' }
+  );
+  await offline.reload();
+  await expect(modelStatus(offline).getByRole('status')).toContainText(
+    'page unsaved'
+  );
+  await manage(offline).click();
+  await offline.getByText('Technical details', { exact: true }).click();
+  await expect(
+    offline.getByText('Tamil recognition model', { exact: true })
+  ).toBeVisible();
   await offline
     .getByRole('button', { name: 'Remove downloaded models' })
     .click();
-  await expect(offline.getByRole('status')).toContainText('removed');
+  await offline
+    .getByRole('button', { name: 'Remove files', exact: true })
+    .click();
+  await expect(modelStatus(offline).getByRole('status')).toContainText(
+    'removed'
+  );
   expect(
     await offline.evaluate((key) => caches.has(key), ocrAssets.cache)
   ).toBe(false);
@@ -223,8 +287,12 @@ test('cancels a first download, recovers from an invalid cached model and reject
   const alert = page.getByRole('main').getByRole('alert');
   await expect(alert).toContainText('readable JPEG');
   await context.route('**/recognition.onnx', (route) => route.abort());
+  await manage(page).click();
   await page.getByRole('button', { name: 'Download OCR files' }).click();
-  await expect(alert).toContainText('Could not download recognition.onnx');
+  await expect(modelStatus(page).getByRole('status')).toContainText(
+    'Could not download recognition.onnx'
+  );
+  await expect(manage(page)).toHaveAccessibleName('OCR model download failed');
   await context.unroute('**/recognition.onnx');
   let releaseDownload: () => void = () => {};
   const held = new Promise<void>((resolve) => {
@@ -239,11 +307,64 @@ test('cancels a first download, recovers from an invalid cached model and reject
     await held;
     await route.abort().catch(() => {});
   });
-  await page.getByRole('button', { name: 'Download OCR files' }).click();
+  await page.getByRole('button', { name: 'Retry download' }).click();
   await started;
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(manage(page)).toHaveAttribute('data-model-state', 'download');
+  await page.keyboard.press('Escape');
+  const typed = page.getByRole('textbox', { name: 'Extracted text' });
+  await typed.fill(mixed);
+  await selectEncoding(page, 'Bamini');
+  await expect(
+    page.getByRole('textbox', { name: 'Bamini output' })
+  ).toHaveValue('jkpo; Tamil 2026');
+  await selectEncoding(page, 'Unicode');
+  await typed.fill('');
+  await image.setInputFiles(path('mixed.png'));
+  await expect(
+    page.getByRole('img', { name: 'Selected image preview' })
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Extract text' })
+  ).toBeDisabled();
+  const bytes = [...(await readFile(path('mixed.png')))];
+  await page.evaluate((bytes) => {
+    const data = new DataTransfer();
+    data.items.add(
+      new File([Uint8Array.from(bytes)], 'during-download-drop.png', {
+        type: 'image/png',
+      })
+    );
+    document.querySelector('[data-dragging]')!.dispatchEvent(
+      new DragEvent('drop', {
+        dataTransfer: data,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+  }, bytes);
+  await expect(
+    page.getByText('during-download-drop.png', { exact: true })
+  ).toBeVisible();
+  await page.evaluate((bytes) => {
+    const data = new DataTransfer();
+    data.items.add(
+      new File([Uint8Array.from(bytes)], 'during-download-paste.png', {
+        type: 'image/png',
+      })
+    );
+    window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data }));
+  }, bytes);
+  await expect(
+    page.getByText('during-download-paste.png', { exact: true })
+  ).toBeVisible();
+  await manage(page).click();
+  await page.getByRole('button', { name: 'Cancel download' }).click();
   releaseDownload();
-  await expect(page.getByRole('status')).toContainText('OCR cancelled');
+  await expect(modelStatus(page).getByRole('status')).toContainText(
+    'Download cancelled'
+  );
+  await expect(manage(page)).toHaveAccessibleName('Download OCR models');
+  await page.keyboard.press('Escape');
   await context.unroute('**/recognition.onnx');
   await page.evaluate(
     async ({ key, url }) => {
@@ -256,6 +377,11 @@ test('cancels a first download, recovers from an invalid cached model and reject
     'response',
     (response) => response.url().endsWith('/detection.onnx') && response.ok()
   );
+  const zone = page.locator('main [data-dragging]');
+  await zone.dispatchEvent('dragover', {
+    dataTransfer: await page.evaluateHandle(() => new DataTransfer()),
+  });
+  await expect(zone).toHaveAttribute('data-dragging', 'true');
   await page.evaluate(
     (bytes) => {
       const data = new DataTransfer();
@@ -277,6 +403,251 @@ test('cancels a first download, recovers from an invalid cached model and reject
   await expect(
     page.getByRole('textbox', { name: 'Extracted text' })
   ).toHaveValue(mixed);
+  await expect(zone).toHaveAttribute('data-dragging', 'false');
+
+  const blank = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 240;
+    canvas.height = 160;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await image.setInputFiles({
+    name: 'blank.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(blank, 'base64'),
+  });
+  await expect(page.getByText('blank.png')).toBeVisible();
+  await page.getByRole('button', { name: 'Extract text' }).click();
+  await expect(sourceStatus(page)).toContainText('No text found');
+  await expect(
+    page.getByRole('textbox', { name: 'Extracted text' })
+  ).toHaveValue(mixed);
+});
+
+test('keeps the workspace stable and fits shorter desktop viewports', async ({
+  page,
+  browserName,
+}, testInfo) => {
+  test.skip(
+    browserName !== 'chromium',
+    'Chromium supplies layout-shift entries'
+  );
+  await page.addInitScript(() => {
+    const shifts: { value: number; time: number; sources: string[] }[] = [];
+    Object.assign(window, { ocrLayoutShifts: shifts });
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        const shift = entry as PerformanceEntry & {
+          value: number;
+          hadRecentInput: boolean;
+          sources: { node: Node | null }[];
+        };
+        if (!shift.hadRecentInput) {
+          shifts.push({
+            value: shift.value,
+            time: shift.startTime,
+            sources: shift.sources.map(({ node }) =>
+              node instanceof HTMLElement
+                ? node.id ||
+                  node.dataset.slot ||
+                  `${node.tagName}: ${node.textContent?.slice(0, 70)}`
+                : (node?.nodeName ?? '')
+            ),
+          });
+        }
+      }
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
+  const panels = page.getByRole('region', {
+    name: /^(Source|Extracted text)$/,
+  });
+  const result = page.getByRole('textbox', { name: 'Extracted text' });
+  const readLayout = () =>
+    panels.evaluateAll((regions) =>
+      [
+        ...regions,
+        ...document.querySelectorAll(
+          'main > section, main [data-slot="card-footer"], footer'
+        ),
+      ].map((item) => {
+        const { x, y, width, height } = item.getBoundingClientRect();
+        return [x, y + scrollY, width, height];
+      })
+    );
+  const report: {
+    width: number;
+    height: number;
+    panelHeight: number;
+    layoutShift: number;
+  }[] = [];
+  for (const [width, height] of [
+    [375, 900],
+    [768, 900],
+    [1024, 900],
+    [1440, 900],
+    [1536, 792],
+    [1920, 768],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/ocr');
+    await page.evaluate(() => document.fonts.ready);
+    const browse = page.getByRole('button', { name: 'Browse files' });
+    await expect(browse).toBeEnabled();
+    await page.keyboard.press('Tab');
+    await browse.focus();
+    await expect(browse).toBeFocused();
+    expect(
+      await browse.evaluate((button) => button.matches(':focus-visible'))
+    ).toBe(true);
+    const chooser = page.waitForEvent('filechooser');
+    await page.keyboard.press('Enter');
+    const layout = await readLayout();
+    const manageRect = (await manage(page).boundingBox())!;
+    expect(manageRect.x + manageRect.width).toBe(layout[1][0] + layout[1][2]);
+    expect(manageRect.height).toBe(44);
+    const outputHeading = await page
+      .getByRole('heading', { name: 'Extracted text' })
+      .boundingBox();
+    const encodingLabel = await page
+      .locator('label[for="ocr-output-encoding"]')
+      .boundingBox();
+    expect(encodingLabel!.y).toBeGreaterThanOrEqual(
+      outputHeading!.y + outputHeading!.height
+    );
+    expect(layout[0][2]).toBe(layout[1][2]);
+    expect(layout[0][3]).toBe(layout[1][3]);
+    await (await chooser).setFiles(path('scanned.pdf'));
+    await expect(
+      page.getByRole('img', { name: 'Preview of PDF page 1' })
+    ).toBeVisible();
+    await expect.poll(readLayout).toEqual(layout);
+    await result.fill('தமிழ் Tamil\n'.repeat(1000));
+    await selectEncoding(page, 'Bamini');
+    await expect(
+      page.getByRole('textbox', { name: 'Bamini output' })
+    ).toBeVisible();
+    await expect.poll(readLayout).toEqual(layout);
+    await page.keyboard.press('Tab');
+    await manage(page).focus();
+    await expect(page.getByRole('tooltip')).toHaveText('Download OCR models');
+    await manage(page).press('Enter');
+    await expect(
+      page.getByRole('dialog', { name: 'OCR models' })
+    ).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'OCR models' })).toHaveCSS(
+      'opacity',
+      '1'
+    );
+    await expect(page.getByRole('dialog', { name: 'OCR models' })).toHaveCSS(
+      'background-color',
+      'rgb(255, 255, 255)'
+    );
+    await expect(manage(page)).toHaveAccessibleName('Download OCR models');
+    await expect(manage(page)).toHaveText('');
+    await expect(
+      page.getByRole('region', { name: 'Source' }).getByRole('progressbar')
+    ).toHaveCount(0);
+    await expect.poll(readLayout).toEqual(layout);
+    await page.keyboard.press('Escape');
+    await expect(manage(page)).toBeFocused();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth)
+    ).toBeLessThanOrEqual(width);
+    if (width >= 768) {
+      expect(
+        await page.evaluate(() => document.documentElement.scrollHeight)
+      ).toBe(height);
+    }
+    const shifts = await page.evaluate(
+      () =>
+        (window as Window & { ocrLayoutShifts?: { value: number }[] })
+          .ocrLayoutShifts ?? []
+    );
+    const layoutShift = shifts.reduce((total, shift) => total + shift.value, 0);
+    expect(layoutShift, `${width}px: ${JSON.stringify(shifts)}`).toBeLessThan(
+      0.01
+    );
+    report.push({ width, height, panelHeight: layout[0][3], layoutShift });
+  }
+  await testInfo.attach('workspace-layout', {
+    contentType: 'application/json',
+    body: JSON.stringify(report),
+  });
+});
+
+test('reports aggregate progress during a throttled model download', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'Uses Chromium network throttling');
+  const session = await context.newCDPSession(page);
+  await session.send('Network.enable');
+  await session.send('Network.emulateNetworkConditions', {
+    offline: false,
+    latency: 100,
+    downloadThroughput: 2 * 1024 ** 2,
+    uploadThroughput: -1,
+  });
+  await page.goto('/ocr');
+  const trigger = manage(page);
+  const initial = await trigger.boundingBox();
+  await trigger.click();
+  const popup = page.getByRole('dialog', { name: 'OCR models' });
+  await expect(
+    popup.getByRole('button', { name: 'Download OCR files' })
+  ).toBeVisible();
+  await expect(trigger).toHaveAttribute('data-model-state', 'not-downloaded');
+  await popup.getByRole('button', { name: 'Download OCR files' }).click();
+  const progress = page.getByRole('progressbar', { name: 'OCR file setup' });
+  await expect
+    .poll(
+      async () => {
+        if (!(await progress.count())) return 0;
+        return Number(await progress.getAttribute('aria-valuenow'));
+      },
+      { timeout: 20_000 }
+    )
+    .toBeGreaterThan(0);
+  await expect(progress).toHaveAttribute('aria-valuemax', '100');
+  await expect.poll(() => trigger.boundingBox()).toEqual(initial);
+  await expect(
+    trigger.locator('[data-model-ring="determinate"]')
+  ).toBeVisible();
+  await expect(
+    popup.getByRole('progressbar', { name: 'OCR download details' })
+  ).toBeVisible();
+  await expect(popup.getByText(/\/ .* · \d+%/)).toBeVisible();
+  const beforeDismissal = Number(await progress.getAttribute('aria-valuenow'));
+  await page.keyboard.press('Escape');
+  await expect(popup).toBeHidden();
+  const recognizerStart = Math.floor(
+    (100 *
+      (ocrAssets.files.dictionary.bytes + ocrAssets.files.detection.bytes)) /
+      ocrDownloadBytes
+  );
+  await expect
+    .poll(
+      async () => {
+        if (!(await progress.count())) return 0;
+        return Number(await progress.getAttribute('aria-valuenow'));
+      },
+      { timeout: 25_000 }
+    )
+    .toBeGreaterThan(Math.max(recognizerStart, beforeDismissal));
+  await manage(page).click();
+  await expect(popup.getByText(/\/ .* · \d+%/)).toBeVisible();
+  await expect.poll(() => trigger.boundingBox()).toEqual(initial);
+  await page.keyboard.press('Escape');
+  await expect(modelStatus(page).getByRole('status')).toHaveText(
+    'Ready offline',
+    { timeout: 40_000 }
+  );
+  await expect(trigger).toHaveAccessibleName('OCR ready offline');
+  await expect.poll(() => trigger.boundingBox()).toEqual(initial);
 });
 
 function distance(expected: string[], actual: string[]) {
