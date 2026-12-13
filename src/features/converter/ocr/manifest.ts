@@ -15,6 +15,7 @@ export const ocrAssets = {
   worker: '/ocr-runtime/ocr.worker.js',
   serviceWorker: '/ocr-offline.js',
   shellCache: 'tfc-ocr-shell-v2',
+  shellIndex: '/ocr-runtime/saved-shell.json',
   modelPath: `/ocr-models/${version}/`,
   runtimeVersion,
   wasmFile,
