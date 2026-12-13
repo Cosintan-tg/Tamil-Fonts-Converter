@@ -7,10 +7,14 @@ and reads one page at a time, then combines the text in document order with a
 blank line between pages that contain text. The progress indicator shows the
 current page. Cancelling keeps the previous result. A manual rotation applies
 to the previewed page, including during all-pages extraction.
-Review the editable result before copying it, saving it as UTF-8, or sending it
-to the font converter. The converter opens with Unicode as the source and Bamini
-as the initial target. The text transfers in tab memory and stays out of the URL.
-OCR reads the visible glyphs in a rendered Bamini scan and returns Unicode.
+Review the editable Unicode result before copying or downloading it. Use
+**Output encoding** to convert the current text in place. **Edit Unicode**
+returns to the editable source while a legacy encoding is selected, and
+**Restore OCR text** restores the last successful extraction. Copy and download
+use the selected encoding's actual mapped characters. The download is a UTF-8
+text file, like the Unicode download. A matching installed legacy font can
+display the mapped characters as Tamil. OCR reads the visible glyphs in a
+rendered Bamini scan and returns Unicode.
 
 ## Offline use
 
@@ -20,8 +24,15 @@ page can reopen offline in that browser profile, including its image and PDF
 workflows. The production build uses a service worker scoped to `/ocr`. The
 Next.js development server supports inference with local model storage, while
 offline page navigation is available in the production build.
-Copy and download are available offline. Opening the separate converter route
-requires a connection.
+Open the download icon beside **Tamil OCR**, then select **Download OCR files**
+to save the complete page and PDF reader. The popover also shows progress and
+technical details and provides cancellation and removal. Downloads continue
+with the popover closed.
+Extracting text also saves any models it needs. Model and WASM progress uses
+decoded bytes and credits already verified cached files. The page and PDF
+reader use a separate setup stage without a percentage. Editing, encoding
+conversion, copy, and download are available offline from the OCR page.
+Legacy font previews use fonts already available in the browser.
 
 | Download                                        |            Uncompressed size |
 | ----------------------------------------------- | ---------------------------: |
