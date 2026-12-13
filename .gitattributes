@@ -1,3 +1,5 @@
 .husky/* text eol=lf
 src/features/converter/lib/vendor/translit.js -text
 public/lekhani/** -text
+/public/ocr-models/*/dictionary.json text eol=lf
+*.onnx binary
