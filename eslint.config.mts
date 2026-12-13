@@ -48,6 +48,8 @@ const eslintConfig = defineConfig([
     'dist/**',
     'node_modules/**',
     'next-env.d.ts',
+    'public/ocr-runtime/**',
+    'public/ocr-offline.js',
     'src/features/converter/lib/vendor/translit.js',
   ]),
 ]);

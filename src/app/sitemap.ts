@@ -8,6 +8,7 @@ import { priorityConversions } from '@/features/converter/lib/priority-conversio
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
     '/',
+    '/ocr',
     ...availableFonts.map(fontHref),
     ...priorityConversions.map(({ from, to }) => conversionHref(from, to)),
   ].map((path) => ({ url: new URL(path, siteOrigin).href }));
