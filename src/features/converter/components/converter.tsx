@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -41,6 +41,37 @@ import { getPriorityConversion } from '@/features/converter/lib/priority-convers
 import { thanglishModels } from '@/features/converter/lib/thanglish-models';
 import { useThanglish } from '@/features/converter/lib/use-thanglish';
 
+const actionFeedbackDuration = 2000;
+
+function ActionButtonLabel({
+  label,
+  confirmation,
+  confirmed,
+}: {
+  label: string;
+  confirmation: string;
+  confirmed: boolean;
+}) {
+  return (
+    <span className="inline-grid">
+      <span
+        aria-hidden={confirmed}
+        className="col-start-1 row-start-1 aria-hidden:opacity-0
+          motion-safe:transition-opacity"
+      >
+        {label}
+      </span>
+      <span
+        aria-hidden={!confirmed}
+        className="col-start-1 row-start-1 aria-hidden:opacity-0
+          motion-safe:transition-opacity"
+      >
+        {confirmation}
+      </span>
+    </span>
+  );
+}
+
 function fontStyle(font: keyof typeof fontFamilyMap) {
   return {
     fontFamily: fontFamilyMap[font],
@@ -71,9 +102,11 @@ export default function Converter({
   const [text, setText] = useState('');
   const canConvert = !isThanglish || (!liveTyping && text.length > 0);
   const [submittedText, setSubmittedText] = useState('');
-  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>(
-    'idle'
-  );
+  const [clearedAt, setClearedAt] = useState<number | null>(null);
+  const [copyResult, setCopyResult] = useState<{
+    output: string;
+    status: 'copied' | 'failed';
+  } | null>(null);
   const { output, unencoded } = useMemo(() => {
     if (from === 'Thanglish') {
       const tamil = thanglish.result?.segments.map(({ text }) => text).join('');
@@ -84,12 +117,33 @@ export default function Converter({
       unencoded: [],
     };
   }, [submittedText, from, to, thanglish.result]);
+  const copyStatus = copyResult?.output === output ? copyResult.status : 'idle';
+
+  useEffect(() => {
+    if (copyResult?.status !== 'copied') return;
+
+    const timeout = window.setTimeout(
+      () => setCopyResult(null),
+      actionFeedbackDuration
+    );
+    return () => window.clearTimeout(timeout);
+  }, [copyResult]);
+
+  useEffect(() => {
+    if (clearedAt === null) return;
+
+    const timeout = window.setTimeout(
+      () => setClearedAt(null),
+      actionFeedbackDuration
+    );
+    return () => window.clearTimeout(timeout);
+  }, [clearedAt]);
 
   function selectPair(
     nextFrom: ConversionPair['from'],
     nextTo: ConversionPair['to']
   ) {
-    setCopyStatus('idle');
+    setCopyResult(null);
     if (nextFrom !== 'Thanglish') {
       setSubmittedText(text);
       thanglish.cancelLive();
@@ -102,15 +156,15 @@ export default function Converter({
 
   function selectSpelling(offset: number, spelling: string) {
     thanglish.select(offset, spelling);
-    setCopyStatus('idle');
+    setCopyResult(null);
   }
 
   async function copyOutput() {
     try {
       await navigator.clipboard.writeText(output);
-      setCopyStatus('copied');
+      setCopyResult({ output, status: 'copied' });
     } catch {
-      setCopyStatus('failed');
+      setCopyResult({ output, status: 'failed' });
     }
   }
 
@@ -136,7 +190,7 @@ export default function Converter({
             onSubmit={(event) => {
               event.preventDefault();
               if (!canConvert) return;
-              setCopyStatus('idle');
+              setCopyResult(null);
               if (isThanglish) thanglish.submit(text);
               else setSubmittedText(text);
             }}
@@ -180,7 +234,7 @@ export default function Converter({
                               ({ id }) => id === event.target.value
                             );
                             if (!model) return;
-                            setCopyStatus('idle');
+                            setCopyResult(null);
                             thanglish.changeModel(model, text, liveTyping);
                           }}
                         >
@@ -217,7 +271,7 @@ export default function Converter({
                       onCheckedChange={(checked) => {
                         setLiveTyping(checked);
                         if (checked) {
-                          setCopyStatus('idle');
+                          setCopyResult(null);
                           thanglish.edit(text, text.length, true);
                         } else {
                           thanglish.cancelLive();
@@ -247,9 +301,10 @@ export default function Converter({
                   onChange={(event) => {
                     const { value, selectionStart } = event.currentTarget;
                     setText(value);
+                    setClearedAt(null);
                     if (isThanglish) {
                       thanglish.edit(value, selectionStart, liveTyping);
-                      if (liveTyping) setCopyStatus('idle');
+                      if (liveTyping) setCopyResult(null);
                     }
                   }}
                   placeholder={
@@ -339,7 +394,8 @@ export default function Converter({
               <Button
                 type="button"
                 variant="outline"
-                className="min-h-11 px-2 text-base"
+                className="min-h-11 border-warning/45 bg-warning/10 px-2
+                  text-base text-warning hover:bg-warning/15 hover:text-warning"
                 onClick={() => {
                   if (from !== 'Thanglish') selectPair(to, from);
                 }}
@@ -349,25 +405,46 @@ export default function Converter({
               </Button>
               <Button
                 type="button"
-                variant="outline"
-                className="min-h-11 px-2 text-base"
+                variant="destructive"
+                data-cleared={clearedAt !== null}
+                className="min-h-11 min-w-20 px-2 text-base
+                  data-[cleared=true]:bg-destructive
+                  data-[cleared=true]:text-destructive-foreground
+                  data-[cleared=true]:hover:bg-destructive
+                  motion-reduce:transition-none"
                 onClick={() => {
                   setText('');
                   setSubmittedText('');
                   thanglish.reset();
-                  setCopyStatus('idle');
+                  setCopyResult(null);
+                  setClearedAt(performance.now());
                 }}
               >
-                Clear
+                <ActionButtonLabel
+                  label="Clear"
+                  confirmation="Cleared!"
+                  confirmed={clearedAt !== null}
+                />
               </Button>
               <Button
                 type="button"
                 variant="outline"
-                className="min-h-11 px-2 text-base"
+                data-state={copyStatus}
+                className="min-h-11 min-w-20 border-success/45 bg-success/10
+                  px-2 text-base text-success hover:bg-success/15
+                  hover:text-success data-[state=copied]:border-success
+                  data-[state=copied]:bg-success
+                  data-[state=copied]:text-success-foreground
+                  data-[state=copied]:hover:bg-success
+                  motion-reduce:transition-none"
                 onClick={copyOutput}
                 disabled={!output}
               >
-                Copy
+                <ActionButtonLabel
+                  label="Copy"
+                  confirmation="Copied!"
+                  confirmed={copyStatus === 'copied'}
+                />
               </Button>
             </div>
             <FieldDescription
@@ -379,7 +456,12 @@ export default function Converter({
               }
               className="min-h-6 text-base data-[state=failed]:text-destructive"
             >
-              {copyStatus === 'copied' && 'Copied to clipboard.'}
+              {copyStatus === 'copied' && (
+                <span className="sr-only">Copied to clipboard.</span>
+              )}
+              {clearedAt !== null && (
+                <span className="sr-only">Converter text cleared.</span>
+              )}
               {copyStatus === 'failed' &&
                 'Copy failed. Select the result to copy it.'}
               {isThanglish &&
