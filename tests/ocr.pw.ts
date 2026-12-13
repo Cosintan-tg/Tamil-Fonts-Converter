@@ -276,10 +276,31 @@ test('cancels a first download, recovers from an invalid cached model and reject
   page,
   context,
 }) => {
-  await page.goto('/ocr');
   const image = page.getByLabel('Choose an image or PDF');
+  const browse = page.getByRole('button', { name: 'Browse files' });
+  const scripts = '**/_next/static/**/*.js';
+  let releaseScripts!: () => void;
+  const hydrationGate = new Promise<void>((resolve) => {
+    releaseScripts = resolve;
+  });
+  await page.route(scripts, async (route) => {
+    await hydrationGate;
+    await route.continue();
+  });
+  try {
+    await page.goto('/ocr', { waitUntil: 'commit' });
+    await expect(image).toBeDisabled({ timeout: 2000 });
+    await expect(browse).toBeDisabled();
+  } finally {
+    releaseScripts();
+    await page.unrouteAll({ behavior: 'wait' });
+  }
   await expect(image).toBeEnabled();
-  await image.setInputFiles({
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    browse.click(),
+  ]);
+  await chooser.setFiles({
     name: 'broken.png',
     mimeType: 'image/png',
     buffer: Buffer.from('broken'),
