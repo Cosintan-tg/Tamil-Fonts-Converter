@@ -1,5 +1,5 @@
 import { FileUp, RotateCw, Trash2 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -37,6 +37,10 @@ import {
 import { imageTypes } from '@/features/converter/ocr/image';
 import type { Rotation } from '@/features/converter/ocr/types';
 import type { useOcrDocument } from '@/features/converter/ocr/use-ocr-document';
+
+const subscribeToHydration = () => () => {};
+const clientIsHydrated = () => true;
+const serverIsHydrated = () => false;
 
 export function formatOcrBytes(bytes: number) {
   const unit = bytes >= 1024 ** 2 ? 'MiB' : 'KiB';
@@ -132,7 +136,13 @@ export function OcrSourcePanel({
   const input = useRef<HTMLInputElement>(null);
   const browse = useRef<HTMLButtonElement>(null);
   const [dragging, setDragging] = useState(false);
-  const disabled = busy;
+  // The browser can accept a file before React attaches the change handler.
+  const hydrated = useSyncExternalStore(
+    subscribeToHydration,
+    clientIsHydrated,
+    serverIsHydrated
+  );
+  const disabled = !hydrated || busy;
   const pdf = image?.pdf;
 
   return (
