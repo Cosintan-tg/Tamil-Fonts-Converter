@@ -38,7 +38,7 @@ function applyRules(
   reverse: boolean,
   unencoded?: Set<string>
 ) {
-  if (font === 'Stmzh' || font === 'StmzhAnsi') {
+  if (font === 'Bamini' || font === 'Stmzh' || font === 'StmzhAnsi') {
     const mapping = regExpList[reverse ? `Uni${font}` : font];
     const output = applyMapping(text, mapping);
     if (unencoded) {
