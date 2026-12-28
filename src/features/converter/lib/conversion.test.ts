@@ -1,6 +1,9 @@
 import { expect, test } from 'bun:test';
 
-import { convertText } from '@/features/converter/lib/convert-text';
+import {
+  convertText,
+  encodeTamil,
+} from '@/features/converter/lib/convert-text';
 import { availableFonts } from '@/features/converter/lib/font-families';
 import {
   conversionPairSchema,
@@ -49,4 +52,30 @@ test('converts overlapping and decomposed legacy equivalents', () => {
   expect(convertText('கௌ e\u0301 😀', 'Unicode', 'Bamini')).toBe(
     'nfs e\u0301 😀'
   );
+});
+
+test('uses the canonical Bamini encoder rather than reverse-decoder aliases', () => {
+  const unicode = 'ர ரி ரீ ர் கரி கரீ கா';
+  const legacy = 'u up uP u; fup fuP fh';
+  expect(convertText(unicode, 'Unicode', 'Bamini')).toBe(legacy);
+  expect(encodeTamil(unicode, 'Bamini')).toEqual({
+    output: legacy,
+    unencoded: [],
+  });
+  expect(convertText(legacy, 'Bamini', 'Unicode')).toBe(unicode);
+  expect(convertText('hp hP', 'Bamini', 'Unicode')).toBe('ரி ரீ');
+});
+
+test('round-trips Tamil sentences through Bamini with canonical glyphs', () => {
+  const cases = [
+    ['தமிழ் மொழி எங்கள் தாய்மொழி.', 'jkpo; nkhop vq;fs; jha;nkhop.'],
+    ['ராமர் வருகிறார்.', 'uhku; tUfpwhu;.'],
+    ['மரம் ஒரு வரம்.', 'kuk; xU tuk;.'],
+    ['ஆசிரியர்', 'Mrpupau;'],
+    ['மகிழ்ச்சி, அன்பு, அறிவு.', 'kfpo;r;rp> md;G> mwpT.'],
+  ];
+  for (const [unicode, legacy] of cases) {
+    expect(convertText(unicode, 'Unicode', 'Bamini')).toBe(legacy);
+    expect(convertText(legacy, 'Bamini', 'Unicode')).toBe(unicode);
+  }
 });
